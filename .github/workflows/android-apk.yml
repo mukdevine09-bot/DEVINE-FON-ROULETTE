@@ -1,0 +1,60 @@
+
+name: Build DEVINE FON CALCULATION Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          mkdir extracted
+          unzip -q DEVINE_FON_ROULETTE_OUTSIDE_BET_ANDROID_SOURCE_v4.zip -d extracted
+          test -d extracted/devine-fon-android
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Android SDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install and configure Android
+        run: |
+          cd extracted/devine-fon-android
+          npm install
+          npx cap add android
+          npx cap sync android
+          bash scripts/apply-android-branding.sh
+
+      - name: Build APK
+        run: |
+          cd extracted/devine-fon-android/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEVINE-FON-CALCULATION-APK
+          path: extracted/devine-fon-android/android/app/build/outputs/apk/debug/app-debug.apk
+          
