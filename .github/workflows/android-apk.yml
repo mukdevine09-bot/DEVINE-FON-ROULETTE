@@ -18,7 +18,7 @@ jobs:
       - name: Extract project ZIP
         run: |
           mkdir extracted
-          unzip -q DEVINE_FON_ROULETTE_OUTSIDE_BET_ANDROID_SOURCE_v4.zip -d extracted
+          unzip -q DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE_v5.zip -d extracted
           test -d extracted/devine-fon-android
 
       - name: Setup Java
