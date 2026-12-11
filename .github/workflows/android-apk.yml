@@ -1,72 +1,133 @@
+
 name: Build DEVINE FON ROULETTE PREDICTOR Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Locate and prepare Android source
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate and extract v12 Android source
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -d "devine-fon-android" && -f "devine-fon-android/package.json" ]]; then
-            PROJECT_DIR="devine-fon-android"
-          elif [[ -f "package.json" && -d "www" ]]; then
-            PROJECT_DIR="."
-          else
-  ZIP_FILE="./DEVINE_FON_ROULETTE_PREDICTOR_v12_ALL_50_PATTERN_CHECKLIST_SOURCE.zip"
-if [ ! -f "$ZIP_FILE" ]; then
-  echo "Correct v12 source ZIP not found!"
-  exit 1
-fi
-            mkdir -p extracted
-            unzip -q "$ZIP_FILE" -d extracted
-            PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
-            if [[ -z "$PROJECT_DIR" || ! -d "$PROJECT_DIR/www" ]]; then
-              echo "Could not locate Capacitor project (package.json + www) in ZIP."
-              exit 1
-            fi
-          fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Using source project: $PROJECT_DIR"
 
-      - uses: actions/setup-java@v4
+          ZIP_FILE="./DEVINE_FON_ROULETTE_PREDICTOR_v12_ALL_50_PATTERN_CHECKLIST_SOURCE.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: v12 source ZIP not found!"
+            exit 1
+          fi
+
+          rm -rf extracted
+          mkdir -p extracted
+
+          unzip -q "$ZIP_FILE" -d extracted
+
+          PACKAGE_JSON=$(find extracted -type f -name package.json -print -quit)
+
+          if [ -z "$PACKAGE_JSON" ]; then
+            echo "ERROR: package.json not found in v12 ZIP!"
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
+
+          if [ ! -d "$PROJECT_DIR/www" ]; then
+            echo "ERROR: www folder missing from v12 source!"
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/capacitor.config.json" ]; then
+            echo "ERROR: Capacitor configuration missing!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Using v12 source: $PROJECT_DIR"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
 
-      - name: Install project, create Android platform and apply DVC branding
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found!"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Install project and create Android platform
+        shell: bash
         run: |
+          set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           npm install
-          if [[ ! -d android ]]; then npx cap add android; fi
+
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
           npx cap sync android
+
+      - name: Apply Android app logo and branding
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd "$PROJECT_DIR"
+
+          chmod +x scripts/apply-android-branding.sh
+
           bash scripts/apply-android-branding.sh
 
       - name: Build debug APK
+        shell: bash
         run: |
+          set -euo pipefail
+
           cd "$PROJECT_DIR/android"
+
           chmod +x gradlew
+
           ./gradlew assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
         with:
-          name: DEVINE-FON-ROULETTE-PREDICTOR-APK-v1.4
+          name: DEVINE-FON-ROULETTE-PREDICTOR-v12-APK
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
           
