@@ -11,56 +11,51 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-
-      - name: Locate and prepare Android source
+      - name: Locate Android source ZIP
         shell: bash
         run: |
-          set -euo pipefail
-          if [[ -d "devine-fon-android" && -f "devine-fon-android/package.json" ]]; then
-            PROJECT_DIR="devine-fon-android"
-          elif [[ -f "package.json" && -d "www" ]]; then
-            PROJECT_DIR="."
-          else
-            ZIP_FILE=$(find . -maxdepth 1 -type f -name 'DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE*.zip' -print -quit)
-            if [[ -z "$ZIP_FILE" ]]; then
-              ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-            fi
-            if [[ -z "$ZIP_FILE" ]]; then
-              echo "No Android source folder or source ZIP found."
-              exit 1
-            fi
-            mkdir -p extracted
-            unzip -q "$ZIP_FILE" -d extracted
-            PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
-            if [[ -z "$PROJECT_DIR" || ! -d "$PROJECT_DIR/www" ]]; then
-              echo "Could not locate Android project."
-              exit 1
-            fi
+          set -e
+          ZIP_FILE="DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE_v8.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Source ZIP not found: $ZIP_FILE"
+            exit 1
+          fi
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+          PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android project not found"
+            exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare and brand Android app
+      - name: Prepare Android app
         run: |
           cd "$PROJECT_DIR"
           npm install
-          if [[ ! -d android ]]; then npx cap add android; fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
           npx cap sync android
           bash scripts/apply-android-branding.sh
 
@@ -70,8 +65,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: DEVINE-FON-ROULETTE-PREDICTOR-APK-v1.2
-       ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           
