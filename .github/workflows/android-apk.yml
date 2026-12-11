@@ -20,14 +20,11 @@ jobs:
           elif [[ -f "package.json" && -d "www" ]]; then
             PROJECT_DIR="."
           else
-            ZIP_FILE=$(find . -maxdepth 1 -type f -name 'DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE*.zip' -print | sort -V | tail -n 1)
-            if [[ -z "$ZIP_FILE" ]]; then
-              ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-            fi
-            if [[ -z "$ZIP_FILE" ]]; then
-              echo "No Android source folder or source ZIP found in repository root."
-              exit 1
-            fi
+  ZIP_FILE="./DEVINE_FON_ROULETTE_PREDICTOR_v12_ALL_50_PATTERN_CHECKLIST_SOURCE.zip"
+if [ ! -f "$ZIP_FILE" ]; then
+  echo "Correct v12 source ZIP not found!"
+  exit 1
+fi
             mkdir -p extracted
             unzip -q "$ZIP_FILE" -d extracted
             PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
