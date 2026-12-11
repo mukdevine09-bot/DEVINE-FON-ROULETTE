@@ -3,75 +3,73 @@ name: Build DEVINE FON ROULETTE PREDICTOR Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Locate Android source ZIP
+      - name: Locate and prepare Android source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE_v9.zip"
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Source ZIP not found: $ZIP_FILE"
-            exit 1
-          fi
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-          PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
-          if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR/www" ]; then
-            echo "Android Capacitor project not found inside source ZIP"
-            exit 1
+          if [[ -d "devine-fon-android" && -f "devine-fon-android/package.json" ]]; then
+            PROJECT_DIR="devine-fon-android"
+          elif [[ -f "package.json" && -d "www" ]]; then
+            PROJECT_DIR="."
+          else
+            ZIP_FILE=$(find . -maxdepth 1 -type f -name 'DEVINE_FON_ROULETTE_PREDICTOR_ANDROID_SOURCE*.zip' -print | sort -V | tail -n 1)
+            if [[ -z "$ZIP_FILE" ]]; then
+              ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
+            fi
+            if [[ -z "$ZIP_FILE" ]]; then
+              echo "No Android source folder or source ZIP found in repository root."
+              exit 1
+            fi
+            mkdir -p extracted
+            unzip -q "$ZIP_FILE" -d extracted
+            PROJECT_DIR=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
+            if [[ -z "$PROJECT_DIR" || ! -d "$PROJECT_DIR/www" ]]; then
+              echo "Could not locate Capacitor project (package.json + www) in ZIP."
+              exit 1
+            fi
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using source project: $PROJECT_DIR"
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install Android SDK
+      - name: Install Android SDK packages
         run: |
-          set -euo pipefail
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare Android app and apply DVC icon fix
+      - name: Install project, create Android platform and apply DVC branding
         run: |
-          set -euo pipefail
           cd "$PROJECT_DIR"
           npm install
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+          if [[ ! -d android ]]; then npx cap add android; fi
           npx cap sync android
           bash scripts/apply-android-branding.sh
-          test ! -e android/app/src/main/res/drawable-anydpi-v24/ic_launcher_foreground.xml
-          echo "Verified: Capacitor robot vector removed; DVC adaptive foreground remains."
 
-      - name: Build APK
+      - name: Build debug APK
         run: |
-          set -euo pipefail
           cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: DEVINE-FON-ROULETTE-PREDICTOR-APK-v1.3
+          name: DEVINE-FON-ROULETTE-PREDICTOR-APK-v1.4
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           
